@@ -88,6 +88,7 @@ parking_lot = "0.12"
 # Testing
 tokio-test = "0.4"
 criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+stats_alloc = "0.1.10"
 
 # gRPC
 tonic = "0.11"

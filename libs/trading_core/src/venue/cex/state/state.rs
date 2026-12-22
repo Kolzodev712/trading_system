@@ -3,9 +3,6 @@
 //! This module defines `ExchangeState` which holds the authoritative state
 //! of what the exchange reports (balances, orders, trades from WebSocket).
 
-use rust_decimal::Decimal;
-use std::collections::HashMap;
-use std::sync::Arc;
 use crate::{
     registry::symbol::SymbolRegistry,
     types::{
@@ -13,6 +10,9 @@ use crate::{
         exchange::{Balance, Order, Position, Trade},
     },
 };
+use rust_decimal::Decimal;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// In-memory state for raw exchange data (what the exchange says)
 ///
@@ -341,8 +341,8 @@ impl Default for ExchangeState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_decimal::Decimal;
     use crate::types::common::{Instrument, InstrumentType, OrderStatus, Side, Symbol};
+    use rust_decimal::Decimal;
 
     fn create_test_order(order_id: &str, symbol: &str, status: OrderStatus) -> Order {
         // symbol is the entire pair string (e.g., "BTCUSDT"), need to parse it
@@ -381,8 +381,8 @@ mod tests {
 
     #[test]
     fn test_update_order() {
-        use std::sync::Arc;
         use crate::registry::symbol::SymbolRegistry;
+        use std::sync::Arc;
 
         let mut registry = SymbolRegistry::new();
         let pair = Pair::new("BTC", "USDT");
@@ -400,8 +400,8 @@ mod tests {
 
     #[test]
     fn test_update_order_twice_does_not_duplicate_index() {
-        use std::sync::Arc;
         use crate::registry::symbol::SymbolRegistry;
+        use std::sync::Arc;
 
         let mut registry = SymbolRegistry::new();
         let pair = Pair::new("BTC", "USDT");
@@ -421,8 +421,8 @@ mod tests {
 
     #[test]
     fn test_remove_order() {
-        use std::sync::Arc;
         use crate::registry::symbol::SymbolRegistry;
+        use std::sync::Arc;
 
         let mut registry = SymbolRegistry::new();
         let pair = Pair::new("BTC", "USDT");
@@ -457,8 +457,8 @@ mod tests {
 
     #[test]
     fn test_get_orders_for_pair() {
-        use std::sync::Arc;
         use crate::registry::symbol::SymbolRegistry;
+        use std::sync::Arc;
 
         let mut registry = SymbolRegistry::new();
         let btc_pair = Pair::new("BTC", "USDT");

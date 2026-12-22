@@ -8,10 +8,10 @@ use crate::cex::state::ledger::ExecutionLedger;
 use crate::cex::state::reconciler::{PositionReconciler, ReconciliationResult};
 use crate::cex::state::subscriber::ExchangeStateSubscriber;
 use crate::cex::state::TradingState;
-use trading_core::venue::cex::state::ExchangeStateManager;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::RwLock;
+use trading_core::venue::cex::state::ExchangeStateManager;
 use trading_core::{
     error::EngineError,
     types::common::{InstrumentType, Pair},

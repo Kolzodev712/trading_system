@@ -3,7 +3,7 @@
 //! This module defines `MarketDataState` which holds the latest market data
 //! (orderbooks, public trades) received from WebSocket streams.
 
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::{hash_map::Entry, HashMap, VecDeque};
 use trading_core::types::{
     common::Pair,
     market_data::{OrderbookUpdateKind, StructuredOrderbook, StructuredPublicTrade},
@@ -21,8 +21,11 @@ pub struct MarketDataState {
     /// Last applied exchange sequence per pair. Absent after a gap until the next snapshot.
     last_sequence: HashMap<Pair, u64>,
 
+    /// Number of trades to retain
+    trades_capacity: usize,
+
     /// Recent public trades by pair (last N per pair)
-    public_trades: HashMap<Pair, Vec<StructuredPublicTrade>>,
+    public_trades: HashMap<Pair, VecDeque<StructuredPublicTrade>>,
 
     /// Last update timestamp
     last_update: u64,
@@ -36,6 +39,7 @@ impl MarketDataState {
             last_sequence: HashMap::new(),
             public_trades: HashMap::new(),
             last_update: 0,
+            trades_capacity: 100,
         }
     }
 
@@ -138,13 +142,17 @@ impl MarketDataState {
 
     /// Add a public trade for a pair
     pub fn add_public_trade(&mut self, pair: Pair, trade: StructuredPublicTrade) {
-        let trades = self.public_trades.entry(pair).or_default();
-        trades.push(trade);
+        let trades = self
+            .public_trades
+            .entry(pair)
+            .or_insert_with(|| VecDeque::with_capacity(self.trades_capacity));
 
         // Keep only last 100 trades per pair to prevent unbounded growth
-        if trades.len() > 100 {
-            trades.remove(0);
+        if trades.len() >= self.trades_capacity {
+            trades.pop_front();
         }
+
+        trades.push_back(trade);
 
         // Use timestamp from trade if available, otherwise use current time
         self.last_update = std::time::SystemTime::now()
@@ -192,6 +200,12 @@ impl Default for MarketDataState {
 mod tests {
     use super::*;
     use rust_decimal::Decimal;
+    use stats_alloc::{Region, StatsAlloc, INSTRUMENTED_SYSTEM};
+    use std::alloc::System;
+    use std::time::Instant;
+
+    #[global_allocator]
+    static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
     fn create_test_orderbook() -> StructuredOrderbook {
         StructuredOrderbook {
@@ -251,10 +265,44 @@ mod tests {
     #[test]
     fn test_public_trades_limit() {
         let mut state = MarketDataState::new();
+        let mut initial_capacity = 0;
         let pair = Pair::new("BTC", "USDT");
 
         // Add more than 100 trades
-        for i in 0..150 {
+        for i in 0..=10_000 {
+            let trade = StructuredPublicTrade {
+                pair: pair.clone(),
+                price: Decimal::new(i as i64, 0),
+                quantity: Decimal::new(1, 0),
+                timestamp: i as u64,
+                is_market_maker: false,
+                trade_id: None,
+            };
+            state.add_public_trade(pair.clone(), trade);
+            if i == 0 {
+                initial_capacity = state.public_trades.get(&pair).unwrap().capacity();
+            }
+        }
+
+        // Should only keep last 100
+        let trades = state.public_trades.get(&pair).unwrap();
+
+        assert_eq!(trades.len(), 100);
+
+        let sample: VecDeque<u64> = (9901..=10_000).collect();
+        let last_trades: VecDeque<u64> = trades.iter().map(|x| x.timestamp).collect();
+
+        assert_eq!(sample, last_trades);
+        assert_eq!(trades.capacity(), initial_capacity);
+    }
+
+    #[test]
+    fn test_public_trades_speed() {
+        let mut state = MarketDataState::new();
+        let pair = Pair::new("BTC", "USDT");
+
+        // Add more than 100 trades
+        for i in 0..=100 {
             let trade = StructuredPublicTrade {
                 pair: pair.clone(),
                 price: Decimal::new(i as i64, 0),
@@ -266,9 +314,56 @@ mod tests {
             state.add_public_trade(pair.clone(), trade);
         }
 
-        // Should only keep last 100
-        let trades = state.get_public_trades(&pair);
-        assert_eq!(trades.len(), 100);
+        let now = Instant::now();
+        for i in 0..=1000000 {
+            let trade = StructuredPublicTrade {
+                pair: pair.clone(),
+                price: Decimal::new(i as i64, 0),
+                quantity: Decimal::new(1, 0),
+                timestamp: i as u64,
+                is_market_maker: false,
+                trade_id: None,
+            };
+            state.add_public_trade(pair.clone(), trade);
+        }
+        let elapsed = now.elapsed();
+        println!("{:?}", elapsed);
+    }
+
+    #[test]
+    fn test_public_trades_allocations() {
+        let region = Region::new(&GLOBAL);
+
+        let mut state = MarketDataState::new();
+        let pair = Pair::new("BTC", "USDT");
+
+        // Add more than 100 trades
+        for i in 0..=100 {
+            let trade = StructuredPublicTrade {
+                pair: pair.clone(),
+                price: Decimal::new(i as i64, 0),
+                quantity: Decimal::new(1, 0),
+                timestamp: i as u64,
+                is_market_maker: false,
+                trade_id: None,
+            };
+            state.add_public_trade(pair.clone(), trade);
+        }
+
+        for i in 0..=1000000 {
+            let trade = StructuredPublicTrade {
+                pair: pair.clone(),
+                price: Decimal::new(i as i64, 0),
+                quantity: Decimal::new(1, 0),
+                timestamp: i as u64,
+                is_market_maker: false,
+                trade_id: None,
+            };
+            state.add_public_trade(pair.clone(), trade);
+        }
+
+        let stats = region.change();
+        println!("{:#?}", stats);
     }
 
     fn level(pair: Pair, bid: i64, seq: u64, kind: OrderbookUpdateKind) -> StructuredOrderbook {

@@ -5,10 +5,10 @@
 //! This reconciler uses ExchangeStateManager's state (which is the single point of contact with exchange).
 
 use crate::cex::state::TradingState;
-use trading_core::venue::cex::state::ExchangeStateManager;
 use rust_decimal::Decimal;
 use std::sync::Arc;
 use tracing::warn;
+use trading_core::venue::cex::state::ExchangeStateManager;
 use trading_core::{
     error::EngineError,
     types::common::{InstrumentType, Pair},

@@ -3,12 +3,12 @@
 //! This module provides the `ExchangeStatePublisher` which publishes state updates
 //! via broadcast channels for ultra-low latency fan-out to multiple consumers.
 
-use tracing::{debug, warn};
 use crate::{
     error::EngineError,
     types::exchange::{Balance, Order, Position, Trade},
     venue::cex::channels::CexVenueUpdateSender,
 };
+use tracing::{debug, warn};
 use trading_trace::{get_tracer, ColdTraceContext};
 
 /// Publisher for exchange state updates via broadcast channels
@@ -171,9 +171,6 @@ impl ExchangeStatePublisher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_decimal::Decimal;
-    use std::time::Duration;
-    use tokio::time::timeout;
     use crate::{
         types::{
             common::{OrderId, OrderStatus, Side},
@@ -181,6 +178,9 @@ mod tests {
         },
         venue::cex::channels::cex_venue_update_channel,
     };
+    use rust_decimal::Decimal;
+    use std::time::Duration;
+    use tokio::time::timeout;
 
     fn create_test_order() -> Order {
         // symbol is the entire pair string (e.g., "BTCUSDT"), need to parse it

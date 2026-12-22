@@ -55,6 +55,7 @@ rand = { workspace = true }
 
 # Testing
 tokio-test = { workspace = true }
+stats_alloc = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

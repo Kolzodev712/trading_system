@@ -236,8 +236,8 @@ impl StateReconciler {
     }
 }
 
-use rust_decimal::Decimal;
 use crate::types::common::{OrderId, OrderStatus};
+use rust_decimal::Decimal;
 
 /// Discrepancy detected during reconciliation
 #[derive(Debug, Clone)]

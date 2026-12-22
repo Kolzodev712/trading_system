@@ -4,9 +4,6 @@
 //! (balances, orders, trades from WebSocket), performs WS vs REST reconciliation,
 //! and publishes updates via broadcast channels.
 
-use std::sync::Arc;
-use tokio::sync::RwLock;
-use tracing::{debug, error, info, warn};
 use crate::{
     error::EngineError,
     registry::symbol::SymbolRegistry,
@@ -17,6 +14,9 @@ use crate::{
     venue::cex::channels::CexVenueUpdateSender,
     venue::cex::traits::TradingClient,
 };
+use std::sync::Arc;
+use tokio::sync::RwLock;
+use tracing::{debug, error, info, warn};
 
 use super::{publisher::ExchangeStatePublisher, reconciler::StateReconciler, state::ExchangeState};
 

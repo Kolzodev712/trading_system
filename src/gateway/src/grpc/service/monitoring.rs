@@ -1,6 +1,7 @@
 //! Monitoring data collection and streaming
 use crate::grpc::trading_cli;
 use exchange_engine::state::manager::ExchangeStateManager;
+use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
@@ -776,13 +777,12 @@ impl MonitoringService {
     }
 
     pub async fn get_orderbooks(&self) -> Result<Vec<trading_cli::Orderbook>, Status> {
-        let state_arc = self.market_data_state_manager.get_state();
-        let state = state_arc.read().await;
-
         let symbol_registry = self.market_data_state_manager.symbol_registry();
         let configured_pairs: Vec<trading_core::types::common::Pair> =
             symbol_registry.all_pairs().into_iter().cloned().collect();
 
+        let state_arc = self.market_data_state_manager.get_state();
+        let state = state_arc.read().await;
         let pairs_with_data = state.get_pairs_with_orderbooks();
 
         debug!(
@@ -805,54 +805,35 @@ impl MonitoringService {
             configured_pairs
         };
 
-        let mut orderbooks = Vec::new();
-
+        let mut temp_orderbook_data = Vec::with_capacity(pairs.len());
         for pair in pairs {
-            let orderbook_opt = state.get_orderbook(&pair);
-
-            let (bids, asks, best_bid, best_ask, mid_price, spread, timestamp) =
-                if let Some(orderbook) = orderbook_opt {
-                    let bids: Vec<trading_cli::OrderbookLevel> = orderbook
+            if let Some(orderbook) = state.get_orderbook(&pair) {
+                let (pair, bids, asks, best_bid, best_ask, mid_price, spread, timestamp) = {
+                    let bids = orderbook
                         .bids
                         .iter()
                         .take(10)
-                        .map(|(price, qty)| trading_cli::OrderbookLevel {
-                            price: price.to_string(),
-                            quantity: qty.to_string(),
-                        })
-                        .collect();
+                        .copied()
+                        .collect::<Vec<(Decimal, Decimal)>>();
 
-                    let asks: Vec<trading_cli::OrderbookLevel> = orderbook
+                    let asks = orderbook
                         .asks
                         .iter()
                         .take(10)
-                        .map(|(price, qty)| trading_cli::OrderbookLevel {
-                            price: price.to_string(),
-                            quantity: qty.to_string(),
-                        })
-                        .collect();
+                        .copied()
+                        .collect::<Vec<(Decimal, Decimal)>>();
 
-                    let best_bid = orderbook
-                        .best_bid_price()
-                        .map(|p| p.to_string())
-                        .unwrap_or_default();
-                    let best_ask = orderbook
-                        .best_ask_price()
-                        .map(|p| p.to_string())
-                        .unwrap_or_default();
-                    let mid_price = orderbook
-                        .mid_price()
-                        .map(|p| p.to_string())
-                        .unwrap_or_default();
-                    let spread = if let (Some(bid), Some(ask)) =
-                        (orderbook.best_bid_price(), orderbook.best_ask_price())
-                    {
+                    let best_bid = orderbook.best_bid_price();
+                    let best_ask = orderbook.best_ask_price();
+                    let mid_price = orderbook.mid_price();
+                    let spread = if let (Some(bid), Some(ask)) = (best_bid, best_ask) {
                         (ask - bid).to_string()
                     } else {
                         String::new()
                     };
 
                     (
+                        pair,
                         bids,
                         asks,
                         best_bid,
@@ -861,33 +842,66 @@ impl MonitoringService {
                         spread,
                         orderbook.timestamp as i64,
                     )
-                } else {
-                    (
-                        Vec::new(),
-                        Vec::new(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                        0,
-                    )
                 };
 
+                temp_orderbook_data.push((
+                    pair, bids, asks, best_bid, best_ask, mid_price, spread, timestamp,
+                ));
+            } else {
+                temp_orderbook_data.push((
+                    pair,
+                    Vec::new(),
+                    Vec::new(),
+                    None,
+                    None,
+                    None,
+                    String::new(),
+                    0,
+                ));
+            }
+        }
+
+        drop(state);
+
+        let mut orderbooks = Vec::with_capacity(temp_orderbook_data.len());
+        for orderbook in temp_orderbook_data {
+            let bids = orderbook
+                .1
+                .iter()
+                .map(|(price, qty)| trading_cli::OrderbookLevel {
+                    price: price.to_string(),
+                    quantity: qty.to_string(),
+                })
+                .collect();
+
+            let asks = orderbook
+                .2
+                .iter()
+                .map(|(price, qty)| trading_cli::OrderbookLevel {
+                    price: price.to_string(),
+                    quantity: qty.to_string(),
+                })
+                .collect();
+
+            let best_bid = orderbook.3.map(|p| p.to_string()).unwrap_or_default();
+            let best_ask = orderbook.4.map(|p| p.to_string()).unwrap_or_default();
+            let mid_price = orderbook.5.map(|p| p.to_string()).unwrap_or_default();
+
             let ob = trading_cli::Orderbook {
-                pair: format!("{}/{}", pair.base, pair.quote),
-                timestamp,
+                pair: format!("{}/{}", orderbook.0.base, orderbook.0.quote),
+                timestamp: orderbook.7,
                 bids,
                 asks,
                 best_bid,
                 best_ask,
                 mid_price,
-                spread,
+                spread: orderbook.6,
             };
 
             debug!(
                 "[gRPC] get_orderbooks: Adding orderbook for {}/{}: {} bids, {} asks",
-                pair.base,
-                pair.quote,
+                orderbook.0.base,
+                orderbook.0.quote,
                 ob.bids.len(),
                 ob.asks.len()
             );
